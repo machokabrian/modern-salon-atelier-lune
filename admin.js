@@ -1,11 +1,10 @@
 (function () {
   "use strict";
   var CATS = ["hair", "barber", "nails", "spa"], root = document.getElementById("sections"), msg = document.getElementById("msg");
-  var cfg, gh = { owner: "", repo: "", branch: "main", token: "", remember: false };
+  var cfg, cl = { apiKey: "", apiSecret: "", remember: false };
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
-  gh.owner = store("gh_owner") || ""; gh.repo = store("gh_repo") || ""; gh.branch = store("gh_branch") || "main";
-  gh.token = store("gh_token") || ""; gh.remember = !!gh.token;
+  cl.apiKey = store("cl_key") || ""; cl.apiSecret = store("cl_secret") || ""; cl.remember = !!cl.apiSecret;
 
   var PROPS = { value: 1, checked: 1, text: 1, className: 1, disabled: 1, htmlFor: 1 };
   function h(tag, props, kids) {
@@ -65,6 +64,7 @@
 
   function build() {
     root.textContent = "";
+    cfg.cloudinary = cfg.cloudinary || { cloudName: "", uploadPreset: "" };
     var b = cfg.business;
     var tzBtn = h("button", { type: "button", className: "x", text: "Use this device’s time zone", onclick: function () {
       b.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; build();
@@ -95,12 +95,17 @@
       section("Numbers under the title", [listBlock(cfg.stats, function (s) {
         return [h("div", { className: "grid" }, [field("Number", s, "v"), field("Label", s, "l")])];
       }, function () { return { v: "", l: "" }; }, "Add a number")]),
-      section("Photos (paste image links)", ["hero", "hair", "barber", "nails", "spa"].map(function (k) {
+      section("Photos (Cloudinary)", [
+        h("p", { className: "muted", text: "Photos upload to your Cloudinary account using the details in the Publishing section at the bottom." })
+      ].concat(["hero", "hair", "barber", "nails", "spa"].map(function (k) {
         var pv = h("img", { className: "pv", src: cfg.images[k], alt: "" });
-        var f = field(k === "hero" ? "Main photo" : cfg.studios[k].name + " photo", cfg.images, k, { after: function (v) { pv.src = v; } });
-        f.appendChild(pv);
+        var f = field(k === "hero" ? "Main photo link" : cfg.studios[k].name + " photo link", cfg.images, k, { after: function (v) { pv.src = v; } });
+        var pick = h("input", { type: "file", accept: "image/*", hidden: "" });
+        var btn = h("button", { type: "button", className: "x", text: "Upload from this device", onclick: function () { pick.click(); } });
+        pick.onchange = function () { if (pick.files[0]) upload(k, pick.files[0], f.querySelector("input"), pv); };
+        f.append(btn, pick, pv);
         return f;
-      })),
+      }))),
       section("Studios", CATS.map(function (c) {
         return h("div", { className: "row" }, [field("Studio name", cfg.studios[c], "name"), field("Description", cfg.studios[c], "desc", { area: true })]);
       })),
@@ -117,16 +122,44 @@
         return [field("Name", t, "name"), field("Role or specialty", t, "role"), catSelect(t, "cat")];
       }, function () { return { name: "", role: "", cat: "hair" }; }, "Add a team member")]),
       section("Colors", [h("div", { className: "grid" }, [field("Main color", b, "accent", { type: "color", hint: "Buttons and the booking band. Pick a darker color." }), field("Gold accent", b, "brass", { type: "color" })])]),
-      section("Publishing (GitHub)", [
-        h("p", { className: "muted", text: "Create a fine-grained token at github.com/settings/tokens, limited to this one repository with Contents set to Read and write. Never share it." }),
-        h("div", { className: "grid" }, [field("GitHub username", gh, "owner", { after: persist }), field("Repository", gh, "repo", { after: persist })]),
-        field("Branch", gh, "branch", { after: persist }),
-        field("Token", gh, "token", { type: "password" }),
-        check("Remember the token on this device", gh, "remember")
+      section("Publishing (Cloudinary)", [
+        h("p", { className: "muted", text: "Find these on the Cloudinary dashboard under Settings, API Keys. The API key and secret stay on this device only and are never added to your website." }),
+        field("Cloud name", cfg.cloudinary, "cloudName", { hint: "Also put this once in the site’s config.json so visitors’ browsers know where to look." }),
+        field("API key", cl, "apiKey", { after: persist }),
+        field("API secret", cl, "apiSecret", { type: "password", after: persist }),
+        check("Remember the secret on this device", cl, "remember", persist)
       ])
     );
   }
-  function persist() { store("gh_owner", gh.owner); store("gh_repo", gh.repo); store("gh_branch", gh.branch); }
+  function sign(p) {
+    var str = Object.keys(p).sort().map(function (k) { return k + "=" + p[k]; }).join("&") + cl.apiSecret.trim();
+    return crypto.subtle.digest("SHA-1", new TextEncoder().encode(str)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+    });
+  }
+  function cloudUpload(kind, file, extra) {
+    var c = cfg.cloudinary;
+    if (!c.cloudName.trim() || !cl.apiKey.trim() || !cl.apiSecret.trim()) return Promise.reject(new Error("Fill in the Publishing section: cloud name, API key and API secret."));
+    var p = Object.assign({ timestamp: Math.floor(Date.now() / 1000) }, extra);
+    return sign(p).then(function (sig) {
+      var fd = new FormData();
+      fd.append("file", file); fd.append("api_key", cl.apiKey.trim()); fd.append("signature", sig);
+      Object.keys(p).forEach(function (k) { fd.append(k, p[k]); });
+      return fetch("https://api.cloudinary.com/v1_1/" + encodeURIComponent(c.cloudName.trim()) + "/" + kind + "/upload", { method: "POST", body: fd });
+    }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || "Upload failed"); return j; });
+    });
+  }
+  function upload(key, file, input, pv) {
+    say("Uploading photo…");
+    cloudUpload("image", file, { folder: "salon" }).then(function (j) {
+      var url = j.secure_url.replace("/upload/", "/upload/f_auto,q_auto,w_" + (key === "hero" ? 1000 : 700) + "/");
+      cfg.images[key] = url; input.value = url; pv.src = url;
+      say("Photo uploaded. Press Publish to put it on your site.", "good");
+    }).catch(function (e) { say("Cloudinary says: " + e.message, "bad"); });
+  }
+
+  function persist() { store("cl_key", cl.apiKey); store("cl_secret", cl.remember ? cl.apiSecret : null); }
 
   function problem() {
     var b = cfg.business;
@@ -139,33 +172,19 @@
     return "";
   }
 
-  function b64(s) { return btoa(unescape(encodeURIComponent(s))); }
   document.getElementById("publish").onclick = function () {
     var p = problem(); if (p) return say(p, "bad");
-    if (!gh.owner || !gh.repo || !gh.token) return say("Fill in the Publishing section: username, repository and token.", "bad");
-    persist(); store("gh_token", gh.remember ? gh.token : null);
-    var url = "https://api.github.com/repos/" + gh.owner + "/" + gh.repo + "/contents/config.json";
-    var hd = { Authorization: "Bearer " + gh.token, Accept: "application/vnd.github+json" };
+    persist();
     say("Publishing…");
-    fetch(url + "?ref=" + encodeURIComponent(gh.branch), { headers: hd }).then(function (r) {
-      if (r.ok) return r.json();
-      if (r.status === 404) return {};
-      throw r.status;
-    }).then(function (f) {
-      return fetch(url, { method: "PUT", headers: hd, body: JSON.stringify({ message: "Update site content", content: b64(JSON.stringify(cfg, null, 2)), sha: f.sha, branch: gh.branch }) });
-    }).then(function (r) {
-      if (!r.ok) throw r.status;
-      say("Published. Your website will show the changes in about a minute.", "good");
-    }).catch(function (e) {
-      say(e === 401 ? "GitHub rejected the token. Check it and try again."
-        : e === 403 || e === 404 ? "GitHub could not find or write to that repository. Check the username, repository name, branch, and that the token has Contents: Read and write."
-        : "Could not publish. Check your internet connection and try again.", "bad");
-    });
+    var file = new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" });
+    cloudUpload("raw", file, { public_id: "salon/config.json", overwrite: "true", invalidate: "true" }).then(function () {
+      say("Published to Cloudinary. Your website shows the changes within a few minutes.", "good");
+    }).catch(function (e) { say("Could not publish: " + e.message, "bad"); });
   };
 
   document.getElementById("download").onclick = function () {
     var a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" })), download: "config.json" });
-    a.click(); say("Downloaded. Upload it to your repository to replace config.json.", "good");
+    a.click(); say("Downloaded as a backup copy.", "good");
   };
   var file = document.getElementById("file");
   document.getElementById("import").onclick = function () { file.click(); };
@@ -175,6 +194,11 @@
     if (file.files[0]) r.readAsText(file.files[0]);
   };
 
-  fetch("config.json?v=" + Date.now()).then(function (r) { return r.json(); }).then(function (c) { cfg = c; build(); })
+  function load(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error("not found"); return r.json(); }); }
+  load("config.json?v=" + Date.now()).then(function (local) {
+    var cn = local.cloudinary && local.cloudinary.cloudName;
+    if (!cn) return local;
+    return load("https://res.cloudinary.com/" + encodeURIComponent(cn) + "/raw/upload/salon/config.json?v=" + Date.now()).catch(function () { return local; });
+  }).then(function (c) { cfg = c; build(); })
     .catch(function () { say("Could not load config.json. Open this page from your website address, or use Import file.", "bad"); });
 })();

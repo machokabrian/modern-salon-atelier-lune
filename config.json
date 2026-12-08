@@ -265,5 +265,8 @@
       "role": "Spa — Massage & skin.",
       "cat": "spa"
     }
-  ]
+  ],
+  "cloudinary": {
+    "cloudName": ""
+  }
 }

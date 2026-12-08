@@ -1,13 +1,22 @@
 function showProblem(text) {
   document.body.insertAdjacentHTML("afterbegin", '<p style="padding:1rem;text-align:center;color:#b3261e">' + text + "</p>");
 }
-fetch("config.json?v=" + Date.now()).then(function (r) {
-  if (!r.ok) throw new Error("config.json was not found (error " + r.status + "). Upload it to the same folder as index.html.");
-  return r.json();
+function loadJSON(u) {
+  return fetch(u).then(function (r) {
+    if (!r.ok) throw new Error(u.split("?")[0] + " was not found (error " + r.status + ")");
+    return r.json();
+  });
+}
+// config.json in the site is the starting copy; if a Cloudinary cloud name is set, the latest published copy is used
+loadJSON("config.json?v=" + Date.now()).then(function (local) {
+  var cn = local.cloudinary && local.cloudinary.cloudName;
+  if (!cn) return local;
+  return loadJSON("https://res.cloudinary.com/" + encodeURIComponent(cn) + "/raw/upload/salon/config.json?v=" + Date.now())
+    .catch(function () { return local; });
 }).then(function (cfg) {
   try { boot(cfg); } catch (e) { showProblem("The page could not start: " + e.message + ". Make sure index.html, style.css and script.js are all the latest versions."); }
 }, function (e) {
-  showProblem("Could not load config.json: " + e.message);
+  showProblem("Could not load the site content: " + e.message);
 });
 
 function boot(cfg) {

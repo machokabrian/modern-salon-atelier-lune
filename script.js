@@ -77,7 +77,7 @@ function boot(cfg) {
       d.append(av, mk("h3", p.name), mk("p", p.role)); tm.appendChild(d);
     });
     $("#addr").textContent = B.address;
-    var ph = $("#phoneLink"); ph.textContent = B.phone; ph.href = "tel:+" + WHATSAPP;
+    var ph = $("#phoneLink"); ph.textContent = B.phone; ph.href = "tel:" + B.phone.replace(/[^\d+]/g, "");
     $("#waBtn").href = "https://wa.me/" + WHATSAPP;
     $(".map").src = "https://www.google.com/maps?q=" + encodeURIComponent(B.mapQuery) + "&z=15&output=embed";
     $("footer .wrap span").textContent = "© " + new Date().getFullYear() + " " + B.name;
@@ -250,7 +250,7 @@ function boot(cfg) {
     var s = services[select.value], who = stylist.value;
     var when = new Date(date + "T12:00:00").toLocaleDateString(B.locale, { weekday: "long", day: "numeric", month: "long" });
     var at = timeEl.options[timeEl.selectedIndex].textContent;
-    var msg = "Hello Atelier Lune, I would like to book " + s.n + " (" + studios[s.c] + ", from " + money(s.p) + ") with " +
+    var msg = "Hello " + B.name + ", I would like to book " + s.n + " (" + studios[s.c] + ", from " + money(s.p) + ") with " +
       (who === "Any specialist" ? "the first available specialist" : who) + " on " + when + " at " + at + ". Name: " + name + ". Phone: " + phone + ".";
 
     $("#okText").textContent = "Thanks, " + name + ". Your request for " + s.n.toLowerCase() + " on " + when + " at " + at +

@@ -234,38 +234,7 @@
       "close": 20
     }
   ],
-  "team": [
-    {
-      "name": "Maya",
-      "role": "Hair — Cuts & curls. Founder.",
-      "cat": "hair"
-    },
-    {
-      "name": "Jonas",
-      "role": "Hair — Color correction.",
-      "cat": "hair"
-    },
-    {
-      "name": "Leo",
-      "role": "Barber — Fades & beard.",
-      "cat": "barber"
-    },
-    {
-      "name": "Amara",
-      "role": "Braids & protective.",
-      "cat": "hair"
-    },
-    {
-      "name": "Nia",
-      "role": "Nails — Gel, BIAB, art.",
-      "cat": "nails"
-    },
-    {
-      "name": "Sana",
-      "role": "Spa — Massage & skin.",
-      "cat": "spa"
-    }
-  ],
+  "team": [],
   "cloudinary": {
     "cloudName": "nedm27tp"
   }

@@ -68,12 +68,12 @@ function boot(cfg) {
     var st = $(".stats"); st.textContent = "";
     cfg.stats.forEach(function (x) { var d = mk("div"); d.append(mk("b", x.v), mk("span", x.l)); st.appendChild(d); });
     $(".mirror img").src = cfg.images.hero;
-    $(".mini span").forEach(function (m, i) { m.textContent = studios[CATS[i]].split(" ")[0]; });
-    $(".house-card").forEach(function (c) {
+    $$(".mini span").forEach(function (m, i) { m.textContent = studios[CATS[i]].split(" ")[0]; });
+    $$(".house-card").forEach(function (c) {
       var k = c.dataset.cat;
       $("img", c).src = cfg.images[k]; $("h3", c).textContent = studios[k]; $("p", c).textContent = cfg.studios[k].desc;
     });
-    $(".tab").forEach(function (t) {
+    $$(".tab").forEach(function (t) {
       var k = t.dataset.cat;
       if (k === "all") return;
       t.textContent = studios[k];

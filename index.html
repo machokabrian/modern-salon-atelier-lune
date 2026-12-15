@@ -97,18 +97,11 @@
     </div>
   </section>
 
-  <section id="team" style="background:var(--surface)">
+  <section id="team" style="display:none;background:var(--surface)">
     <div class="wrap">
       <h2>Your specialists</h2>
       <p class="lead">Book with the person whose work you love, or let us match you.</p>
-      <div class="team">
-        <div class="person"><div class="avatar">M</div><h3>Maya</h3><p>Hair — Cuts & curls. Founder.</p></div>
-        <div class="person"><div class="avatar">J</div><h3>Jonas</h3><p>Hair — Color correction.</p></div>
-        <div class="person"><div class="avatar">L</div><h3>Leo</h3><p>Barber — Fades & beard.</p></div>
-        <div class="person"><div class="avatar">A</div><h3>Amara</h3><p>Braids & protective.</p></div>
-        <div class="person"><div class="avatar">N</div><h3>Nia</h3><p>Nails — Gel, BIAB, art.</p></div>
-        <div class="person"><div class="avatar">S</div><h3>Sana</h3><p>Spa — Massage & skin.</p></div>
-      </div>
+      <div class="team"></div>
     </div>
   </section>
 
@@ -120,7 +113,7 @@
         <form id="form" novalidate onsubmit="return false">
           <div class="two">
             <div class="field"><label for="service">Service</label><select id="service"></select></div>
-            <div class="field"><label for="stylist">Specialist</label><select id="stylist"><option>Any specialist</option><option>Maya</option><option>Jonas</option><option>Leo</option><option>Amara</option><option>Nia</option><option>Sana</option></select></div>
+            <div class="field"><label for="stylist">Specialist</label><select id="stylist"><option>Any specialist</option></select></div>
           </div>
           <div class="two">
             <div class="field"><label for="date">Date</label><input type="date" id="date"></div>
@@ -142,10 +135,10 @@
     <div class="wrap visit">
       <div>
         <h2>Visit us</h2>
-        <p class="lead"><span id="addr"></span><br>Call or WhatsApp: <a id="phoneLink" href="#"></a></p>
+        <p class="lead"><span id="addr">5309 Headdress Ct, Virginia Beach, VA 23464, USA</span><br>Call or WhatsApp: <a id="phoneLink" href="tel:+19482127239">+19482127239</a></p>
         <p style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
           <button class="btn" id="dirBtn">Get directions</button>
-          <a class="btn ghost" id="waBtn" href="#" target="_blank" rel="noopener">Chat on WhatsApp</a>
+          <a class="btn ghost" id="waBtn" href="https://wa.me/19482127239" target="_blank" rel="noopener">Chat on WhatsApp</a>
         </p>
         <p class="err" id="dirMsg" style="color:var(--muted)"></p>
       </div>

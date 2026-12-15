@@ -45,6 +45,15 @@ function boot(cfg) {
   }
 
 
+  // contact details are applied first and on their own, so nothing else can stop them
+  function applyContacts() {
+    $("#addr").textContent = B.address || "";
+    var ph = $("#phoneLink");
+    ph.textContent = B.phone || "";
+    ph.href = "tel:" + (B.phone || "").replace(/[^\d+]/g, "");
+    $("#waBtn").href = "https://wa.me/" + WHATSAPP;
+    $(".map").src = "https://www.google.com/maps?q=" + encodeURIComponent(B.mapQuery || B.address || "") + "&z=15&output=embed";
+  }
   function applyContent() {
     var mk = function (t, txt) { var e = document.createElement(t); if (txt != null) e.textContent = txt; return e; };
     document.title = B.name;
@@ -76,16 +85,18 @@ function boot(cfg) {
       var av = mk("div", p.name.charAt(0).toUpperCase()); av.className = "avatar";
       d.append(av, mk("h3", p.name), mk("p", p.role)); tm.appendChild(d);
     });
-    $("#addr").textContent = B.address;
-    var ph = $("#phoneLink"); ph.textContent = B.phone; ph.href = "tel:" + B.phone.replace(/[^\d+]/g, "");
-    $("#waBtn").href = "https://wa.me/" + WHATSAPP;
-    $(".map").src = "https://www.google.com/maps?q=" + encodeURIComponent(B.mapQuery) + "&z=15&output=embed";
+    // no team members added in the admin page means no team section and no specialist choice
+    var hasTeam = cfg.team.length > 0;
+    $("#team").style.display = hasTeam ? "" : "none";
+    $$('a[href="#team"]').forEach(function (a) { (a.closest("li") || a).style.display = hasTeam ? "" : "none"; });
+    $("#stylist").closest(".field").style.display = hasTeam ? "" : "none";
     $("footer .wrap span").textContent = "© " + new Date().getFullYear() + " " + B.name;
     var css = document.createElement("style");
     css.textContent = ":root{--accent:" + B.accent + ";--brass:" + B.brass + "}";
     document.head.appendChild(css);
   }
-  try { applyContent(); } catch (e) { console.warn("Some content could not be applied. Is index.html the latest version?", e); }
+  try { applyContacts(); } catch (e) { showProblem("Contact details could not load: " + e.message); }
+  try { applyContent(); } catch (e) { showProblem("Some content could not load: " + e.message); }
 
   /* ---------- service list, tabs, booking select ---------- */
   var list = $("#serviceList"), select = $("#service"), stylist = $("#stylist");

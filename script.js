@@ -54,6 +54,131 @@ function boot(cfg) {
     $("#waBtn").href = "https://wa.me/" + WHATSAPP;
     $(".map").src = "https://www.google.com/maps?q=" + encodeURIComponent(B.mapQuery || B.address || "") + "&z=15&output=embed";
   }
+  // payment methods added in the admin page; hidden when none are switched on
+  function activePayments() {
+    return ((cfg.payments && cfg.payments.methods) || []).filter(function (m) { return m.on && m.type; });
+  }
+  function payLink(m) {
+    var d = (m.detail || "").trim(), t = m.type.toLowerCase(), l = (m.link || "").trim();
+    if (!l && d) {
+      if (t.indexOf("cash app") > -1) l = "https://cash.app/$" + d.replace(/^\$/, "");
+      else if (t.indexOf("venmo") > -1) l = "https://venmo.com/u/" + d.replace(/^@/, "");
+      else if (t.indexOf("paypal") > -1) l = /^https?:/i.test(d) ? d : "https://paypal.me/" + d;
+    }
+    return /^https?:\/\//i.test(l) ? l : "";
+  }
+  function applyPayments() {
+    var list = activePayments(), sec = $("#pay");
+    if (!list.length) { sec.style.display = "none"; return; }
+    sec.style.display = "";
+    $("#payNote").textContent = (cfg.payments && cfg.payments.note) || "";
+    var box = $("#payList"); box.textContent = "";
+    list.forEach(function (m) {
+      var d = document.createElement("div"), h = document.createElement("h3"), p = document.createElement("p");
+      d.className = "pay-card"; h.textContent = m.type; p.textContent = m.detail || "";
+      d.append(h, p);
+      var url = payLink(m);
+      if (url) {
+        var a = document.createElement("a");
+        a.className = "btn small"; a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Pay with " + m.type;
+        d.appendChild(a);
+      } else if (m.detail && /[@$\d]/.test(m.detail) && m.detail.length < 60) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn small ghost"; b.textContent = "Copy details";
+        b.onclick = function () {
+          try { navigator.clipboard.writeText(m.detail).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy details"; }, 2000); }); } catch (e) {}
+        };
+        d.appendChild(b);
+      }
+      box.appendChild(d);
+    });
+  }
+
+  // deposit: a fixed amount or a percent of the service price, capped at the price
+  function depositFor(svc) {
+    var D = (cfg.payments && cfg.payments.deposit) || {};
+    if (!D.on || !(D.value > 0)) return 0;
+    var amt = D.mode === "percent" ? Math.round(svc.p * D.value / 100) : D.value;
+    return Math.max(0, Math.min(amt, svc.p));
+  }
+  // payment link with the amount filled in where the service allows it (PayPal.me, Cash App, Venmo)
+  function depositLink(m, amt) {
+    var u = payLink(m);
+    if (!u) return "";
+    if (/paypal\.me\//i.test(u)) return u.replace(/\/+$/, "") + "/" + amt + B.currency;
+    if (/cash\.app\//i.test(u)) return u.replace(/\/+$/, "") + "/" + amt;
+    if (/venmo\.com\//i.test(u)) return u + (u.indexOf("?") > -1 ? "&" : "?") + "txn=pay&amount=" + amt + "&note=" + encodeURIComponent("Deposit");
+    return u;
+  }
+  function showDeposit(amt) {
+    var box = $("#depositBox"), methods = activePayments().filter(function (m) { return m.deposit; });
+    box.textContent = "";
+    if (!(amt > 0) || !methods.length) return;
+    var t = document.createElement("p");
+    t.className = "dep"; t.textContent = "To secure your booking, pay a deposit of " + money(amt) + ", then send your request.";
+    box.appendChild(t);
+    methods.forEach(function (m) {
+      var url = depositLink(m, amt), el;
+      if (url) {
+        el = document.createElement("a");
+        el.className = "btn small"; el.href = url; el.target = "_blank"; el.rel = "noopener";
+        el.textContent = "Pay " + money(amt) + " with " + m.type;
+      } else {
+        el = document.createElement("p");
+        el.textContent = m.type + (m.detail ? ": " + m.detail : "");
+      }
+      box.appendChild(el);
+    });
+  }
+
+  // AI chat assistant (answers come from /api/chat, which uses Gemini)
+  function setupChat() {
+    var C = cfg.chatbot;
+    if (!C || !C.on) return;
+    var el = function (t, c, txt) { var e = document.createElement(t); if (c) e.className = c; if (txt) e.textContent = txt; return e; };
+    var fab = el("button", "chat-fab", "Chat with us"), panel = el("div", "chat-panel"), history = [], busy = false, greeted = false;
+    fab.type = "button"; fab.setAttribute("aria-expanded", "false");
+    panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", C.name || "Assistant");
+    var head = el("div", "chat-head"), title = el("div", "", C.name || "Salon assistant"), close = el("button", "", "×");
+    title.appendChild(el("small", "", "AI assistant")); close.type = "button"; close.setAttribute("aria-label", "Close chat");
+    head.append(title, close);
+    var log = el("div", "chat-log"), chips = el("div", "chat-chips"), form = el("form", "chat-form");
+    log.setAttribute("aria-live", "polite");
+    var input = el("input"), go = el("button", "", "Send");
+    input.type = "text"; input.maxLength = 500; input.placeholder = "Type your question"; input.setAttribute("aria-label", "Your message"); go.type = "submit";
+    form.append(input, go);
+    var wa = el("a", "chat-wa", "Prefer a person? Chat on WhatsApp");
+    wa.href = "https://wa.me/" + WHATSAPP; wa.target = "_blank"; wa.rel = "noopener";
+    function add(role, text) { var b = el("div", "chat-msg " + role, text); log.appendChild(b); log.scrollTop = log.scrollHeight; return b; }
+    function send(text) {
+      text = text.trim();
+      if (!text || busy) return;
+      busy = true; chips.style.display = "none";
+      add("user", text); history.push({ role: "user", text: text });
+      var wait = add("bot", "…");
+      fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "error"); return j; }); })
+        .then(function (j) { wait.textContent = j.reply; history.push({ role: "bot", text: j.reply }); })
+        .catch(function (e) {
+          wait.textContent = /^Too many/.test(e.message) ? e.message : "Sorry, I can’t answer right now. Please message us on WhatsApp and we will help.";
+          history.pop();
+        })
+        .then(function () { busy = false; log.scrollTop = log.scrollHeight; });
+    }
+    ["Prices", "Opening hours", "How do I book?"].forEach(function (q) {
+      var b = el("button", "", q); b.type = "button"; b.onclick = function () { send(q); }; chips.appendChild(b);
+    });
+    form.onsubmit = function (e) { e.preventDefault(); var v = input.value; input.value = ""; send(v); };
+    function toggle(open) {
+      panel.hidden = !open; fab.setAttribute("aria-expanded", open);
+      if (open) { if (!greeted) { add("bot", C.greeting || "Hi! How can I help?"); greeted = true; } input.focus(); }
+    }
+    fab.onclick = function () { toggle(panel.hidden); };
+    close.onclick = function () { toggle(false); fab.focus(); };
+    panel.append(head, log, chips, form, wa);
+    document.body.append(panel, fab);
+  }
+
   function applyContent() {
     var mk = function (t, txt) { var e = document.createElement(t); if (txt != null) e.textContent = txt; return e; };
     document.title = B.name;
@@ -97,6 +222,8 @@ function boot(cfg) {
   }
   try { applyContacts(); } catch (e) { showProblem("Contact details could not load: " + e.message); }
   try { applyContent(); } catch (e) { showProblem("Some content could not load: " + e.message); }
+  try { setupChat(); } catch (e) { console.warn("Chat could not start", e); }
+  try { applyPayments(); } catch (e) { showProblem("Payment options could not load: " + e.message); }
 
   /* ---------- service list, tabs, booking select ---------- */
   var list = $("#serviceList"), select = $("#service"), stylist = $("#stylist");
@@ -258,14 +385,15 @@ function boot(cfg) {
     if (phone.replace(/\D/g, "").length < 9) { err.textContent = "Enter a phone number we can reach on WhatsApp."; $("#phone").focus(); return; }
     err.textContent = "";
 
-    var s = services[select.value], who = stylist.value;
+    var s = services[select.value], who = stylist.value, amt = depositFor(s);
     var when = new Date(date + "T12:00:00").toLocaleDateString(B.locale, { weekday: "long", day: "numeric", month: "long" });
     var at = timeEl.options[timeEl.selectedIndex].textContent;
     var msg = "Hello " + B.name + ", I would like to book " + s.n + " (" + studios[s.c] + ", from " + money(s.p) + ") with " +
-      (who === "Any specialist" ? "the first available specialist" : who) + " on " + when + " at " + at + ". Name: " + name + ". Phone: " + phone + ".";
+      (who === "Any specialist" ? "the first available specialist" : who) + " on " + when + " at " + at + ". Name: " + name + ". Phone: " + phone + "." + (amt > 0 ? " Deposit due: " + money(amt) + "." : "");
 
     $("#okText").textContent = "Thanks, " + name + ". Your request for " + s.n.toLowerCase() + " on " + when + " at " + at +
-      " is ready. Send it on WhatsApp and we will confirm within 1 hour.";
+      " is ready. Send it on WhatsApp and we will confirm within 1 hour." +
+      (activePayments().length ? " You can pay by " + activePayments().map(function (m) { return m.type; }).join(", ") + "." : "");
     var a = $("#waLink");
     if (!a) {
       a = document.createElement("a");
@@ -273,11 +401,12 @@ function boot(cfg) {
       a.className = "btn";
       a.target = "_blank";
       a.rel = "noopener";
-      $("#okText").insertAdjacentElement("afterend", a);
+      $("#depositBox").insertAdjacentElement("afterend", a);
     }
     a.textContent = "Send on WhatsApp";
     a.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(msg);
 
+    showDeposit(amt);
     form.style.display = "none";
     ok.style.display = "block";
   };

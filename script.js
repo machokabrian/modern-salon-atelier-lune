@@ -67,7 +67,22 @@ function boot(cfg) {
     }
     return /^https?:\/\//i.test(l) ? l : "";
   }
+  // creates the payment section and deposit area if an older index.html is still on the site
+  function ensurePaymentMarkup() {
+    if (!$("#pay")) {
+      var sec = document.createElement("section"), v = $("#visit");
+      sec.id = "pay"; sec.style.display = "none";
+      sec.innerHTML = '<div class="wrap"><h2>Payment options</h2><p class="lead" id="payNote"></p><div class="pay-grid" id="payList"></div></div>';
+      v.parentNode.insertBefore(sec, v);
+    }
+    if (!$("#depositBox") && $("#okText")) {
+      var d = document.createElement("div");
+      d.id = "depositBox";
+      $("#okText").insertAdjacentElement("afterend", d);
+    }
+  }
   function applyPayments() {
+    ensurePaymentMarkup();
     var list = activePayments(), sec = $("#pay");
     if (!list.length) { sec.style.display = "none"; return; }
     sec.style.display = "";

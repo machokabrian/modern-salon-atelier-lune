@@ -237,5 +237,35 @@
   "team": [],
   "cloudinary": {
     "cloudName": "nedm27tp"
+  },
+  "payments": {
+    "note": "Pay at the salon, or ahead of your visit with the options below.",
+    "methods": [
+      {
+        "type": "Cash",
+        "detail": "Accepted at the salon",
+        "link": "",
+        "on": true,
+        "deposit": false
+      },
+      {
+        "type": "Card",
+        "detail": "Credit and debit cards accepted at the salon",
+        "link": "",
+        "on": true,
+        "deposit": false
+      }
+    ],
+    "deposit": {
+      "on": false,
+      "mode": "fixed",
+      "value": 20
+    }
+  },
+  "chatbot": {
+    "on": false,
+    "name": "Salon assistant",
+    "greeting": "Hi! I’m the salon’s AI assistant. Ask me about services, prices, opening hours or how to book.",
+    "extra": ""
   }
 }

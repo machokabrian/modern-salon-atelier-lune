@@ -64,6 +64,9 @@
 
   function build() {
     root.textContent = "";
+    cfg.chatbot = cfg.chatbot || { on: false, name: "Salon assistant", greeting: "Hi! I’m the salon’s AI assistant. Ask me about services, prices, opening hours or how to book.", extra: "" };
+    cfg.payments = cfg.payments || { note: "", methods: [] };
+    cfg.payments.deposit = cfg.payments.deposit || { on: false, mode: "fixed", value: 20 };
     cfg.cloudinary = cfg.cloudinary || { cloudName: "", uploadPreset: "" };
     var b = cfg.business;
     var tzBtn = h("button", { type: "button", className: "x", text: "Use this device’s time zone", onclick: function () {
@@ -121,6 +124,33 @@
       section("Team", [listBlock(cfg.team, function (t) {
         return [field("Name", t, "name"), field("Role or specialty", t, "role"), catSelect(t, "cat")];
       }, function () { return { name: "", role: "", cat: "hair" }; }, "Add a team member")]),
+      section("Payment methods", [
+        h("p", { className: "muted", text: "Methods you switch on appear on your website in a Payment options section. Switch them all off to hide it." }),
+        field("Message above the methods", cfg.payments, "note", { area: true }),
+        h("datalist", { id: "paytypes" }, ["Cash", "Card", "Cash App", "Zelle", "Venmo", "PayPal", "Apple Pay", "M-Pesa", "Bank transfer", "Stripe payment link"].map(function (t) { return h("option", { value: t }); })),
+        h("p", { className: "muted", text: "Deposits: after someone books, the site shows how much to pay and your payment buttons. PayPal.me and Cash App links get the amount filled in; a Stripe payment link has a fixed amount, so create one for your deposit. The site cannot tell whether a deposit was paid, so check your account before confirming." }),
+        check("Ask for a deposit when someone books", cfg.payments.deposit, "on"),
+        (function () {
+          var d = cfg.payments.deposit, sel = h("select");
+          sel.appendChild(h("option", { value: "fixed", text: "Fixed amount" })); sel.appendChild(h("option", { value: "percent", text: "Percent of the service price" }));
+          sel.value = d.mode; sel.onchange = function () { d.mode = sel.value; };
+          return h("label", { className: "f" }, [h("span", { text: "Deposit type" }), sel]);
+        })(),
+        field("Deposit amount (or percent)", cfg.payments.deposit, "value", { type: "number", min: 0, step: "any" }),
+        listBlock(cfg.payments.methods, function (m) {
+          return [field("Method", m, "type", { list: "paytypes", ph: "Cash App" }),
+            field("Details", m, "detail", { hint: "Your $cashtag, @venmo name, Zelle email or phone, M-Pesa number, or a short note." }),
+            field("Payment link (optional)", m, "link", { ph: "https://", hint: "Leave empty and a link is built for Cash App, Venmo and PayPal. Paste your Stripe or other payment link here." }),
+            check("Show on website", m, "on"), check("Use for deposits", m, "deposit")];
+        }, function () { return { type: "", detail: "", link: "", on: true }; }, "Add a payment method")
+      ]),
+      section("AI chat assistant", [
+        h("p", { className: "muted", text: "A chat button on your website where Gemini answers customers using your services, prices, hours and payment details. It cannot confirm bookings. The Gemini key is kept in Vercel, never on this page." }),
+        check("Show the chat assistant on my website", cfg.chatbot, "on"),
+        field("Assistant name", cfg.chatbot, "name"),
+        field("First message customers see", cfg.chatbot, "greeting", { area: true }),
+        field("Extra things the assistant should know", cfg.chatbot, "extra", { area: true, hint: "For example: parking, cancellation policy, products you use, languages you speak, what to bring." })
+      ]),
       section("Colors", [h("div", { className: "grid" }, [field("Main color", b, "accent", { type: "color", hint: "Buttons and the booking band. Pick a darker color." }), field("Gold accent", b, "brass", { type: "color" })])]),
       section("Publishing (Cloudinary)", [
         h("p", { className: "muted", text: "Find these on the Cloudinary dashboard under Settings, API Keys. The API key and secret stay on this device only and are never added to your website." }),
@@ -169,6 +199,13 @@
     try { new Intl.NumberFormat(b.locale, { style: "currency", currency: b.currency }); } catch (e) { return "Currency or language code not recognised. Example: KES and en-KE."; }
     for (var i = 0; i < cfg.hours.length; i++) { var d = cfg.hours[i]; if (!d.closed && !(d.open < d.close)) return d.day + ": closing time must be after opening time."; }
     if (!cfg.services.length) return "Add at least one service.";
+    var D = cfg.payments.deposit;
+    if (D.on) {
+      if (!(D.value > 0) || (D.mode === "percent" && D.value > 100)) return "Enter a deposit amount above 0 (a percent cannot be over 100).";
+      if (!cfg.payments.methods.some(function (m) { return m.on && m.deposit && m.type; })) return "Tick “Use for deposits” on at least one payment method.";
+    }
+    var bad = cfg.payments.methods.filter(function (m) { return m.link && !/^https?:\/\//i.test(m.link.trim()); })[0];
+    if (bad) return "The payment link for " + (bad.type || "a method") + " must start with https://";
     return "";
   }
 

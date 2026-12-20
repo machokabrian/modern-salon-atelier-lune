@@ -3,14 +3,21 @@
 const hits = new Map();
 let cache = { at: 0, cfg: null };
 
+// fetch that gives up after a time limit, so the chat never hangs
+async function fetchT(url, opts, ms) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, Object.assign({}, opts, { signal: ctl.signal })); }
+  finally { clearTimeout(timer); }
+}
+
 async function getConfig() {
   if (cache.cfg && Date.now() - cache.at < 60000) return cache.cfg;
   const base = "https://" + (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL);
-  let cfg = await (await fetch(base + "/config.json")).json();
+  let cfg = await (await fetchT(base + "/config.json", {}, 6000)).json();
   const cn = cfg.cloudinary && cfg.cloudinary.cloudName;
   if (cn) {
     try {
-      const r = await fetch("https://res.cloudinary.com/" + encodeURIComponent(cn) + "/raw/upload/salon/config.json?v=" + Date.now());
+      const r = await fetchT("https://res.cloudinary.com/" + encodeURIComponent(cn) + "/raw/upload/salon/config.json?v=" + Date.now(), {}, 5000);
       if (r.ok) cfg = await r.json();
     } catch (e) { /* keep the local copy */ }
   }
@@ -76,7 +83,7 @@ module.exports = async (req, res) => {
     const cfg = await getConfig();
     if (!cfg.chatbot || !cfg.chatbot.on) return res.status(403).json({ error: "The assistant is switched off." });
     const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+    const r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
@@ -84,15 +91,24 @@ module.exports = async (req, res) => {
         contents: msgs,
         generationConfig: { maxOutputTokens: 1000, temperature: 0.5 }
       })
-    });
+    }, 28000);
     const data = await r.json();
-    if (!r.ok) { console.error("Gemini error", r.status, JSON.stringify(data).slice(0, 300)); return res.status(502).json({ error: "The assistant is unavailable right now." }); }
+    if (!r.ok) {
+      console.error("Gemini error", r.status, JSON.stringify(data).slice(0, 300));
+      // the real reason is only sent back when testing with #chatdebug on the page address
+      const detail = body && body.debug ? "HTTP " + r.status + ": " + String((data && data.error && data.error.message) || "").slice(0, 200) : undefined;
+      return res.status(502).json({ error: "The assistant is unavailable right now.", detail });
+    }
     const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
     const reply = parts.map((p) => p.text || "").join("").trim();
     if (!reply) return res.status(502).json({ error: "The assistant had no answer." });
     return res.status(200).json({ reply });
   } catch (e) {
     console.error(e);
-    return res.status(500).json({ error: "Something went wrong." });
+    const timedOut = e && e.name === "AbortError";
+    return res.status(timedOut ? 504 : 500).json({
+      error: timedOut ? "The assistant took too long to answer." : "Something went wrong.",
+      detail: body && body.debug ? String((e && e.message) || e).slice(0, 200) : undefined
+    });
   }
 };

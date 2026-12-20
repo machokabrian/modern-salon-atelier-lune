@@ -171,11 +171,14 @@ function boot(cfg) {
       busy = true; chips.style.display = "none";
       add("user", text); history.push({ role: "user", text: text });
       var wait = add("bot", "…");
-      fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history }) })
-        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "error"); return j; }); })
+      fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history, debug: location.hash === "#chatdebug" }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error || "error") + (j.detail ? " [" + j.detail + "]" : "")); return j; }); })
         .then(function (j) { wait.textContent = j.reply; history.push({ role: "bot", text: j.reply }); })
         .catch(function (e) {
-          wait.textContent = /^Too many/.test(e.message) ? e.message : "Sorry, I can’t answer right now. Please message us on WhatsApp and we will help.";
+          // add #chatdebug to the page address to see the real reason while testing
+          wait.textContent = /^Too many/.test(e.message) ? e.message
+            : location.hash === "#chatdebug" ? "Debug: " + e.message
+            : "Sorry, I can’t answer right now. Please message us on WhatsApp and we will help.";
           history.pop();
         })
         .then(function () { busy = false; log.scrollTop = log.scrollHeight; });
